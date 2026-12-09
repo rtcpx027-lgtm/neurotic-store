@@ -15,6 +15,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { apiFetch, formatBRL } from './lib/api';
+import { I18nProvider, useI18n, type SupportedLocale } from './i18n';
 import type { BootstrapData, Product, Review } from './types';
 import { Header } from './components/Header';
 import { ProductDetailModal } from './components/ProductDetailModal';
@@ -29,6 +30,20 @@ import { PhotoCarouselGallery } from './components/PhotoCarouselGallery';
 type ActiveView = 'storefront' | 'checkout' | 'admin' | 'not_found';
 
 export default function App() {
+  const [serverGeo, setServerGeo] = useState<{ country_code?: string | null; detected_locale?: SupportedLocale | null } | null>(null);
+  return (
+    <I18nProvider serverGeo={serverGeo}>
+      <AppInner onGeoDetected={setServerGeo} />
+    </I18nProvider>
+  );
+}
+
+function AppInner({
+  onGeoDetected,
+}: {
+  onGeoDetected: (geo: { country_code?: string | null; detected_locale?: SupportedLocale | null } | null) => void;
+}) {
+  const { locale, t, tProduct, tVariant } = useI18n();
   const [bootstrap, setBootstrap] = useState<BootstrapData | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [highlightReviews, setHighlightReviews] = useState<Review[]>([]);
@@ -78,6 +93,12 @@ export default function App() {
         apiFetch<{ reviews: Review[] }>('/api/reviews/highlights'),
       ]);
       setBootstrap(boot);
+      if (boot.geo) {
+        onGeoDetected({
+          country_code: boot.geo.country_code,
+          detected_locale: boot.geo.detected_locale as SupportedLocale,
+        });
+      }
       setProducts(prods.products);
       setHighlightReviews(revs.reviews);
       setLoadError('');
@@ -86,7 +107,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onGeoDetected]);
 
   useEffect(() => {
     void loadStorefront();
@@ -222,7 +243,7 @@ export default function App() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-white text-[#141414]">
         <span className="font-display text-3xl font-extrabold tracking-[0.22em]">NEURÓTIC</span>
-        <p className="mt-2 text-xs uppercase tracking-widest text-[#666666]">Carregando coleção...</p>
+        <p className="mt-2 text-xs uppercase tracking-widest text-[#666666]">{t.loading_collection}</p>
       </div>
     );
   }
@@ -273,22 +294,23 @@ export default function App() {
   }
 
   const settings = bootstrap.settings;
+  const storeWa = settings.whatsapp_number || '352661339966';
   const heroSlides = [
     {
       image: settings.hero_image || '/assets/aistudio/5-RNF_5152_b29550e2.jpg',
       alt: 'Campanha Oficial NEURÓTIC Streetwear',
-      title: settings.hero_title || 'MODA DE RUA ORIGINAL',
-      subtitle: settings.hero_subtitle || 'Camisetas R$ 59,99 · 2 por R$ 100 · Bucket Hat R$ 75',
-      cta: settings.hero_cta || 'COMPRAR AGORA',
+      title: locale === 'pt' && settings.hero_title ? settings.hero_title : t.hero_default_title,
+      subtitle: locale === 'pt' && settings.hero_subtitle ? settings.hero_subtitle : t.hero_default_subtitle,
+      cta: locale === 'pt' && settings.hero_cta ? settings.hero_cta : t.hero_default_cta,
       target: 'catalogo' as const,
       preset: 'todos',
     },
     {
       image: settings.promo_banner_image || '/assets/aistudio/7-RNF_5141_resized_657d723a.jpg',
       alt: 'Tropa NEURÓTIC — Coleção Brasil Europa',
-      title: settings.promo_banner_title || 'TROPA NEURÓTIC 2026',
-      subtitle: 'Da comunidade de Itararé/ES para o circuito internacional',
-      cta: 'CONFERIR GALERIA',
+      title: locale === 'pt' && settings.promo_banner_title ? settings.promo_banner_title : t.hero_second_title,
+      subtitle: t.hero_second_subtitle,
+      cta: t.hero_second_cta,
       target: 'galeria-neurotic' as const,
       preset: undefined,
     },
@@ -325,6 +347,7 @@ export default function App() {
           directItems={directCheckoutItems}
           onUpdateDirectItems={setDirectCheckoutItems}
           mercadoPagoLive={bootstrap.integrations.mercado_pago_live}
+          whatsappNumber={storeWa}
           onBack={() => {
             setDirectCheckoutItems(null);
             setView('storefront');
@@ -419,10 +442,8 @@ export default function App() {
                   <Tag className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">
-                    Combo 2 por R$ 100
-                  </p>
-                  <p className="text-[11px] text-[#666666] truncate">Misture camisetas e regatas</p>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">{t.benefit_1_title}</p>
+                  <p className="text-[11px] text-[#666666] truncate">{t.benefit_1_sub}</p>
                 </div>
               </div>
 
@@ -431,10 +452,8 @@ export default function App() {
                   <Truck className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">
-                    Envio Todo Brasil
-                  </p>
-                  <p className="text-[11px] text-[#666666] truncate">Rastreio Correios &amp; Express</p>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">{t.benefit_2_title}</p>
+                  <p className="text-[11px] text-[#666666] truncate">{t.benefit_2_sub}</p>
                 </div>
               </div>
 
@@ -443,10 +462,8 @@ export default function App() {
                   <CreditCard className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">
-                    PIX ou 6x Sem Juros
-                  </p>
-                  <p className="text-[11px] text-[#666666] truncate">Crédito, Débito &amp; QR Code</p>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">{t.benefit_3_title}</p>
+                  <p className="text-[11px] text-[#666666] truncate">{t.benefit_3_sub}</p>
                 </div>
               </div>
 
@@ -455,10 +472,8 @@ export default function App() {
                   <Award className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">
-                    Clube Black Club
-                  </p>
-                  <p className="text-[11px] text-[#666666] truncate">Acumule pontos por compra</p>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#141414]">{t.benefit_4_title}</p>
+                  <p className="text-[11px] text-[#666666] truncate">{t.benefit_4_sub}</p>
                 </div>
               </div>
             </div>
@@ -469,20 +484,20 @@ export default function App() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
               {[
                 {
-                  title: 'CAMISETAS',
-                  subtitle: '1 por R$ 59,99 · 2 por R$ 100',
+                  title: t.cat_tees,
+                  subtitle: t.cat_tees_sub,
                   image: '/assets/aistudio/Screenshot_2026-12-03-12-57-15-093-edit_com.android.chrome_1da05549.jpg',
                   preset: 'camisetas',
                 },
                 {
-                  title: 'BUCKET HATS',
-                  subtitle: 'Coleção Original 2020 · R$ 75',
+                  title: t.cat_buckets,
+                  subtitle: t.cat_buckets_sub,
                   image: '/assets/aistudio/Screenshot_2026-12-03-12-56-01-585-edit_com.android.chrome_92bf10e6.jpg',
                   preset: 'acessorios',
                 },
                 {
-                  title: 'COLEÇÃO EXCLUSIVA',
-                  subtitle: 'Drops & Regatas NRC',
+                  title: t.cat_exclusive,
+                  subtitle: t.cat_exclusive_sub,
                   image: '/assets/aistudio/Screenshot_2026-12-03-12-54-51-918-edit_com.android.chrome_7016ec19.jpg',
                   preset: 'colecao-exclusiva',
                 },
@@ -505,7 +520,7 @@ export default function App() {
                     </span>
                     <span className="mt-1 text-[11px] text-[#666666]">{cat.subtitle}</span>
                     <span className="mt-4 inline-block border border-[#141414] px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest text-[#141414] group-hover:bg-[#141414] group-hover:text-white transition-colors">
-                      CONFERIR
+                      {t.cat_cta}
                     </span>
                   </div>
                 </button>
@@ -524,10 +539,10 @@ export default function App() {
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#666666]">
-                    Destaques da Loja
+                    {t.catalog_eyebrow}
                   </p>
                   <h2 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#141414]">
-                    Catálogo Oficial NEURÓTIC
+                    {t.catalog_title}
                   </h2>
                 </div>
 
@@ -538,7 +553,7 @@ export default function App() {
                       type="search"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Filtrar por nome ou SKU..."
+                      placeholder={t.catalog_filter_placeholder}
                       className="w-full border border-[#E5E5E5] bg-white py-2.5 pl-9 pr-3 text-xs text-[#141414] placeholder:text-[#888888] focus:border-[#141414] focus:outline-none"
                     />
                   </div>
@@ -551,7 +566,7 @@ export default function App() {
                         : 'border-[#E5E5E5] bg-white text-[#141414] hover:border-[#141414]'
                     }`}
                   >
-                    <SlidersHorizontal className="h-3.5 w-3.5" /> Filtros
+                    <SlidersHorizontal className="h-3.5 w-3.5" /> {t.catalog_filters_btn}
                   </button>
                 </div>
               </div>
@@ -560,10 +575,10 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {[
-                    { slug: 'todos', label: 'Todos' },
-                    { slug: 'lancamentos', label: 'Lançamentos' },
-                    { slug: 'mais-vendidos', label: 'Mais Vendidos' },
-                    { slug: 'colecao-exclusiva', label: 'Coleção Exclusiva' },
+                    { slug: 'todos', label: t.catalog_tab_all },
+                    { slug: 'lancamentos', label: t.catalog_tab_releases },
+                    { slug: 'mais-vendidos', label: t.catalog_tab_bestsellers },
+                    { slug: 'colecao-exclusiva', label: t.catalog_tab_exclusive },
                     ...bootstrap.categories
                       .filter((c) => c.slug !== 'colecao-exclusiva')
                       .map((c) => ({ slug: c.slug, label: c.name })),
@@ -583,48 +598,45 @@ export default function App() {
                   ))}
                 </div>
 
-                <p className="text-xs font-medium text-[#141414]">
-                  Promoção ativa: <strong className="tabular-nums">2 camisetas ou regatas por R$ 100,00</strong>
-                </p>
+                <p className="text-xs font-medium text-[#141414]">{t.catalog_promo_active}</p>
               </div>
 
               {/* Advanced Filters Row */}
               {showAdvancedFilters && (
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 border border-[#E5E5E5] bg-[#FAFAFA] p-4 text-xs">
                   <div>
-                    <label className="block text-[#555555] font-medium mb-1.5">Tamanho</label>
+                    <label className="block text-[#555555] font-medium mb-1.5">{t.catalog_size}</label>
                     <select
                       value={sizeFilter}
                       onChange={(e) => setSizeFilter(e.target.value)}
                       className="w-full border border-[#E5E5E5] bg-white px-2.5 py-2 text-[#141414]"
                     >
-                      <option value="">Todos os tamanhos</option>
+                      <option value="">{t.catalog_all_sizes}</option>
                       {['P', 'M', 'G', 'GG', 'Único'].map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {tVariant(s)}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[#555555] font-medium mb-1.5">Cor</label>
+                    <label className="block text-[#555555] font-medium mb-1.5">{t.catalog_color}</label>
                     <select
                       value={colorFilter}
                       onChange={(e) => setColorFilter(e.target.value)}
                       className="w-full border border-[#E5E5E5] bg-white px-2.5 py-2 text-[#141414]"
                     >
-                      <option value="">Todas as cores</option>
-                      <option value="Preto">Preto</option>
-                      <option value="Grafite">Grafite</option>
-                      <option value="Branco">Branco</option>
-                      <option value="Vermelho">Vermelho</option>
-                      <option value="Xadrez">Xadrez</option>
-                      <option value="Off-White">Off-White</option>
+                      <option value="">{t.catalog_all_colors}</option>
+                      {['Preto', 'Grafite', 'Branco', 'Vermelho', 'Xadrez', 'Off-White'].map((c) => (
+                        <option key={c} value={c}>
+                          {tVariant(c)}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
                     <label className="block text-[#555555] font-medium mb-1.5">
-                      Preço máximo: <strong className="text-[#141414] tabular-nums">R$ {maxPriceReais}</strong>
+                      {t.catalog_max_price}: <strong className="text-[#141414] tabular-nums">R$ {maxPriceReais}</strong>
                     </label>
                     <input
                       type="range"
@@ -644,7 +656,7 @@ export default function App() {
                         onChange={(e) => setOnlyInStock(e.target.checked)}
                         className="accent-[#141414]"
                       />
-                      <span>Somente em estoque</span>
+                      <span>{t.catalog_in_stock}</span>
                     </label>
                     <button
                       type="button"
@@ -658,7 +670,7 @@ export default function App() {
                       }}
                       className="text-[#555555] underline hover:text-[#141414] py-2"
                     >
-                      Limpar
+                      {t.catalog_clear}
                     </button>
                   </div>
                 </div>
@@ -668,7 +680,7 @@ export default function App() {
             {/* Product Grid */}
             {filteredProducts.length === 0 ? (
               <div className="py-16 text-center bg-white border border-[#E5E5E5] mt-8">
-                <p className="text-sm text-[#666666]">Nenhuma peça encontrada para os filtros selecionados.</p>
+                <p className="text-sm text-[#666666]">{t.catalog_empty}</p>
                 <button
                   type="button"
                   onClick={() => {
@@ -681,7 +693,7 @@ export default function App() {
                   }}
                   className="mt-4 bg-[#141414] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#333333]"
                 >
-                  Mostrar Todas as Peças
+                  {t.catalog_show_all}
                 </button>
               </div>
             ) : (
@@ -693,11 +705,11 @@ export default function App() {
                     product.bundle_qty && product.bundle_price_cents
                       ? `${product.bundle_qty} por ${formatBRL(product.bundle_price_cents)}`
                       : product.promo_price_cents
-                      ? 'Oferta'
+                      ? t.badge_offer
                       : product.is_new_release
-                      ? 'Lançamento'
+                      ? t.badge_release
                       : product.is_exclusive
-                      ? 'Exclusivo'
+                      ? t.badge_exclusive
                       : null;
 
                   return (
@@ -714,7 +726,7 @@ export default function App() {
                           {product.images[0] ? (
                             <img
                               src={product.images[0].url}
-                              alt={product.name}
+                              alt={tProduct(product.name)}
                               referrerPolicy="no-referrer"
                               className="h-full w-full object-contain object-center transition-transform duration-500 group-hover:scale-[1.03]"
                             />
@@ -728,7 +740,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => void handleToggleFavorite(product.id)}
-                          aria-label={`Favoritar ${product.name}`}
+                          aria-label={`${t.favorites}: ${product.name}`}
                           className={`absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center border transition-colors ${
                             isFav
                               ? 'border-[#141414] bg-[#141414] text-white'
@@ -757,7 +769,7 @@ export default function App() {
                             onClick={() => setSelectedProductSlug(product.slug)}
                             className="mt-1.5 block text-left font-display text-lg sm:text-xl font-bold uppercase tracking-tight text-[#141414] hover:underline underline-offset-4"
                           >
-                            {product.name}
+                            {tProduct(product.name)}
                           </button>
                         </div>
 
@@ -775,7 +787,7 @@ export default function App() {
                             </div>
                             {product.bundle_qty && product.bundle_price_cents && (
                               <span className="text-xs font-semibold text-[#141414] tabular-nums">
-                                {product.bundle_qty} por {formatBRL(product.bundle_price_cents)}
+                                {product.bundle_qty}x {formatBRL(product.bundle_price_cents)}
                               </span>
                             )}
                           </div>
@@ -786,14 +798,14 @@ export default function App() {
                               onClick={() => handleDirectBuy(product)}
                               className="bg-[#141414] px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#333333] disabled:opacity-40 transition-colors whitespace-nowrap"
                             >
-                              {product.total_stock > 0 ? 'Comprar Agora' : 'Esgotado'}
+                              {product.total_stock > 0 ? t.btn_buy_now : t.btn_sold_out}
                             </button>
                             <button
                               type="button"
                               onClick={() => setSelectedProductSlug(product.slug)}
                               className="border border-[#E5E5E5] bg-[#F5F5F5] px-3 py-2.5 text-xs font-semibold text-[#141414] hover:border-[#141414] hover:bg-white transition-colors whitespace-nowrap"
                             >
-                              Ver Peça
+                              {t.btn_view_piece}
                             </button>
                           </div>
                         </div>
@@ -818,21 +830,17 @@ export default function App() {
                       className="h-11 w-11 object-contain invert mix-blend-screen"
                     />
                     <span className="text-xs font-semibold uppercase tracking-[0.22em] text-zinc-400">
-                      Nossa História · Brazil Connection Europe
+                      {t.story_eyebrow}
                     </span>
                   </div>
 
                   <h2 className="font-display text-3xl sm:text-5xl font-extrabold uppercase leading-[1.04] tracking-tight text-white">
-                    Da Comunidade de Itararé para o Mundo
+                    {t.story_title}
                   </h2>
 
-                  <p className="text-sm text-zinc-300 leading-relaxed">
-                    A <strong className="text-white">NEURÓTIC STREETWEAR</strong> nasceu nas ruas da comunidade de Itararé, no Espírito Santo, através da trajetória de <strong className="text-white">Roni (Coni Barbeiro / Roni do Corte)</strong>. Frente às poucas oportunidades da periferia, sua escolha foi trabalhar, persistir e levar sua visão até a Europa — conectando o Brasil inteiro a Portugal, Luxemburgo e Alemanha.
-                  </p>
+                  <p className="text-sm text-zinc-300 leading-relaxed">{t.story_body}</p>
 
-                  <p className="text-xs uppercase tracking-[0.18em] text-zinc-400 pt-1">
-                    Não é sobre vestir uma etiqueta. É sobre vestir uma história.
-                  </p>
+                  <p className="text-xs uppercase tracking-[0.18em] text-zinc-400 pt-1">{t.story_quote}</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -841,14 +849,14 @@ export default function App() {
                     onClick={() => handleNavigateSection('catalogo', 'colecao-exclusiva')}
                     className="inline-flex items-center gap-2 bg-white px-6 py-3 text-xs font-bold uppercase tracking-widest text-[#141414] hover:bg-zinc-200 transition-colors"
                   >
-                    {settings.promo_banner_title || 'COLEÇÃO EXCLUSIVA'} <ArrowRight className="h-4 w-4" />
+                    {t.cat_exclusive} <ArrowRight className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleNavigateSection('fidelidade')}
                     className="border border-white/30 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:border-white transition-colors"
                   >
-                    Black Club Fidelidade
+                    {t.mobile_black_club}
                   </button>
                 </div>
               </div>
@@ -861,9 +869,7 @@ export default function App() {
                   className="h-full w-full object-cover object-[center_22%]"
                 />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-6">
-                  <p className="font-mono text-xs uppercase tracking-widest text-zinc-200">
-                    Espírito Santo · Rio · São Paulo ↔ Portugal · Luxemburgo · Alemanha
-                  </p>
+                  <p className="font-mono text-xs uppercase tracking-widest text-zinc-200">{t.story_locations}</p>
                 </div>
               </div>
             </div>
@@ -874,18 +880,16 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div className="lg:col-span-5 space-y-4">
                 <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#555555]">
-                  <Award className="h-4 w-4 text-[#141414]" /> Programa de Fidelidade
+                  <Award className="h-4 w-4 text-[#141414]" /> {t.loyalty_eyebrow}
                 </p>
                 <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase text-[#141414]">
-                  NEURÓTIC Black Club · Cupons por Pontos
+                  {t.loyalty_title}
                 </h2>
-                <p className="text-sm leading-relaxed text-[#555555]">
-                  Cada R$ 1,00 confirmado em pedidos gera pontos automaticamente. Troque seu saldo por cupons de desconto ou frete grátis direto na Área do Cliente.
-                </p>
+                <p className="text-sm leading-relaxed text-[#555555]">{t.loyalty_desc}</p>
                 <div className="space-y-1.5 border-t border-[#E5E5E5] pt-4 text-xs text-[#555555]">
-                  <p><strong className="text-[#141414]">Member (0 – 999 pts):</strong> 1x pontos por real + +50 pts ao criar conta.</p>
-                  <p><strong className="text-[#141414]">Obsidian (1.000+ pts):</strong> 1.25x pontos + frete grátis acima de R$ 299.</p>
-                  <p><strong className="text-[#141414]">Monolith (3.000+ pts):</strong> 1.5x pontos + frete grátis nacional ilimitado.</p>
+                  <p><strong className="text-[#141414]">Member (0 – 999 pts):</strong> 1x · +50 pts welcome</p>
+                  <p><strong className="text-[#141414]">Obsidian (1.000+ pts):</strong> 1.25x · Free Shipping R$ 299+</p>
+                  <p><strong className="text-[#141414]">Monolith (3.000+ pts):</strong> 1.5x · Unlimited Free Shipping</p>
                 </div>
                 <button
                   type="button"
@@ -895,16 +899,16 @@ export default function App() {
                   }}
                   className="inline-flex items-center gap-2 bg-[#141414] px-6 py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#333333] transition-colors"
                 >
-                  {bootstrap.user ? `Meus Pontos (${bootstrap.user.loyalty_points} pts)` : 'Participar & Resgatar Cupons'}
+                  {bootstrap.user ? `${t.loyalty_my_pts} (${bootstrap.user.loyalty_points} pts)` : t.loyalty_join}
                 </button>
               </div>
 
               <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {[
-                  { pts: '200 pts', title: 'Cupom 10% OFF', desc: 'Aplicável em qualquer peça do catálogo (mín. R$ 150).' },
-                  { pts: '300 pts', title: 'Frete Grátis Nacional', desc: 'Zera o frete PAC/Express do seu próximo pedido.' },
-                  { pts: '450 pts', title: 'Vale R$ 50,00 OFF', desc: 'Desconto direto para pedidos a partir de R$ 250.' },
-                  { pts: '800 pts', title: 'Cupom Black 20% OFF', desc: '20% de desconto exclusivo em todo o carrinho.' },
+                  { pts: '200 pts', title: '10% OFF', desc: 'NEURÓTIC Coupon (min. R$ 150).' },
+                  { pts: '300 pts', title: 'Free Shipping', desc: 'Zero shipping cost on next drop.' },
+                  { pts: '450 pts', title: 'R$ 50,00 OFF', desc: 'Voucher for orders R$ 250+.' },
+                  { pts: '800 pts', title: 'Black 20% OFF', desc: '20% exclusive bag discount.' },
                 ].map((tier) => (
                   <div key={tier.title} className="border border-[#E5E5E5] bg-[#FAFAFA] p-5 flex flex-col justify-between">
                     <div>
@@ -920,7 +924,7 @@ export default function App() {
                       }}
                       className="mt-4 text-left text-xs font-semibold text-[#141414] underline underline-offset-4 hover:opacity-75"
                     >
-                      Resgatar na Área do Cliente →
+                      {t.loyalty_redeem_link}
                     </button>
                   </div>
                 ))}
@@ -931,20 +935,18 @@ export default function App() {
             <div className="border-t border-[#E5E5E5] pt-12">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                 <div>
-                  <p className="text-xs uppercase tracking-[0.2em] text-[#666666]">Avaliações Reais</p>
+                  <p className="text-xs uppercase tracking-[0.2em] text-[#666666]">{t.reviews_eyebrow}</p>
                   <h2 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold uppercase text-[#141414]">
-                    Clientes Verificados
+                    {t.reviews_title}
                   </h2>
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-xs text-[#666666]">
-                  <ShieldCheck className="h-4 w-4 text-[#141414]" /> Apenas compras confirmadas e moderadas
+                  <ShieldCheck className="h-4 w-4 text-[#141414]" /> {t.reviews_badge}
                 </span>
               </div>
 
               {highlightReviews.length === 0 ? (
-                <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 text-xs text-[#666666]">
-                  As avaliações exibidas aqui são publicadas exclusivamente por clientes com pedido confirmado após moderação. Finalize um pedido para avaliar sua peça com fotos reais.
-                </div>
+                <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 text-xs text-[#666666]">{t.reviews_empty}</div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                   {highlightReviews.map((rev) => (
@@ -952,7 +954,7 @@ export default function App() {
                       <div className="flex items-center justify-between text-xs text-[#666666]">
                         <span className="font-semibold text-[#141414]">{rev.author_name}</span>
                         <span className="inline-flex items-center gap-1 text-[#141414]">
-                          <Check className="h-3 w-3" /> Verificado
+                          <Check className="h-3 w-3" /> {t.reviews_verified}
                         </span>
                       </div>
                       <div className="flex gap-1">
@@ -970,7 +972,7 @@ export default function App() {
                           onClick={() => rev.product_slug && setSelectedProductSlug(rev.product_slug)}
                           className="text-[11px] text-[#666666] underline hover:text-[#141414]"
                         >
-                          {rev.product_name}
+                          {tProduct(rev.product_name)}
                         </button>
                       )}
                     </div>
@@ -983,13 +985,11 @@ export default function App() {
             <div className="border border-[#141414] bg-[#F5F5F5] p-6 sm:p-10">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 <div className="lg:col-span-6">
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#555555]">Drop List Privada</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#555555]">{t.news_eyebrow}</p>
                   <h2 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold uppercase text-[#141414]">
-                    Acesso Antecipado aos Próximos Lançamentos
+                    {t.news_title}
                   </h2>
-                  <p className="mt-2 text-xs text-[#555555]">
-                    Use o cupom <strong className="font-mono text-[#141414]">NEUROTIC10</strong> para 10% OFF na sua primeira compra acima de R$ 150.
-                  </p>
+                  <p className="mt-2 text-xs text-[#555555]">{t.news_desc}</p>
                 </div>
                 <form
                   onSubmit={async (e) => {
@@ -1021,7 +1021,7 @@ export default function App() {
                       type="submit"
                       className="bg-[#141414] px-6 py-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#333333] transition-colors whitespace-nowrap shrink-0"
                     >
-                      Inscrever
+                      {t.news_subscribe}
                     </button>
                   </div>
                   <label className="flex items-center gap-2 text-[11px] text-[#555555] cursor-pointer">
@@ -1032,7 +1032,7 @@ export default function App() {
                       onChange={(e) => setNewsConsent(e.target.checked)}
                       className="accent-[#141414]"
                     />
-                    <span>Autorizo o envio de comunicados sobre lançamentos NEURÓTIC (LGPD).</span>
+                    <span>{t.news_consent}</span>
                   </label>
                   {newsNotice && <p className="text-xs font-medium text-[#141414]">{newsNotice}</p>}
                 </form>
@@ -1043,13 +1043,13 @@ export default function App() {
       )}
 
       <FooterAndLegal
-        whatsappNumber={settings.whatsapp_number || '5511999990000'}
+        whatsappNumber={storeWa}
         trackingOpen={trackingOpen}
         onCloseTracking={() => setTrackingOpen(false)}
       />
 
       <AssistantAndWhatsApp
-        whatsappNumber={settings.whatsapp_number || '5511999990000'}
+        whatsappNumber={storeWa}
         whatsappMessage={settings.whatsapp_message || ''}
       />
 
@@ -1057,6 +1057,7 @@ export default function App() {
         productSlug={selectedProductSlug}
         user={bootstrap.user}
         favorites={bootstrap.favorites}
+        whatsappNumber={storeWa}
         onClose={() => setSelectedProductSlug(null)}
         onAddToCart={handleAddToCart}
         onBuyNow={handleDirectBuy}
@@ -1071,6 +1072,7 @@ export default function App() {
       <CartDrawer
         open={cartOpen}
         cart={bootstrap.cart}
+        whatsappNumber={storeWa}
         onClose={() => setCartOpen(false)}
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}

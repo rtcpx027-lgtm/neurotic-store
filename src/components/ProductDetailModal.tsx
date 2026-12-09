@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Heart, ShoppingBag, Star, Upload, X } from 'lucide-react';
+import { Check, Heart, MessageCircle, ShoppingBag, Star, Upload, X } from 'lucide-react';
 import { apiFetch, formatBRL, trackEcommerceEvent } from '../lib/api';
+import { useI18n } from '../i18n';
 import type { Product, Review, UserProfile } from '../types';
 
 interface ProductDetailModalProps {
   productSlug: string | null;
   user: UserProfile | null;
   favorites: number[];
+  whatsappNumber?: string;
   onClose: () => void;
   onAddToCart: (productId: number, variantId: number, quantity: number) => Promise<void>;
   onBuyNow: (product: Product, variantId: number, quantity: number) => void;
@@ -19,6 +21,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   productSlug,
   user,
   favorites,
+  whatsappNumber = '352661339966',
   onClose,
   onAddToCart,
   onBuyNow,
@@ -26,6 +29,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onSelectProduct,
   onOpenAuth,
 }) => {
+  const { locale, t, tProduct, tProductDesc, tVariant } = useI18n();
   const [product, setProduct] = useState<Product | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [related, setRelated] = useState<Product[]>([]);
@@ -86,6 +90,24 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const selectedVariant = product?.variants.find((v) => v.id === selectedVariantId) || null;
   const isFav = product ? favorites.includes(product.id) : false;
   const effectivePrice = product ? product.promo_price_cents ?? product.price_cents : 0;
+  const cleanWa = (whatsappNumber || '352661339966').replace(/\D/g, '') || '352661339966';
+
+  const productWaUrl = product
+    ? `https://wa.me/${cleanWa}?text=${encodeURIComponent(
+        [
+          `Olá NEURÓTIC STREETWEAR! Quero finalizar este pedido:`,
+          `• Peça: ${product.name} (${product.sku})`,
+          selectedVariant ? `• Opção: ${selectedVariant.size} / ${selectedVariant.color}` : '',
+          `• Valor: ${formatBRL(effectivePrice)}`,
+          product.bundle_qty && product.bundle_price_cents
+            ? `• Combo disponível: ${product.bundle_qty} por ${formatBRL(product.bundle_price_cents)}`
+            : '',
+          locale !== 'pt' ? `• Idioma do cliente: ${locale.toUpperCase()}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      )}`
+    : `https://wa.me/${cleanWa}`;
 
   const handleAdd = async (qty = 1) => {
     if (!product || !selectedVariant) return;
@@ -93,7 +115,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     setFeedback('');
     try {
       await onAddToCart(product.id, selectedVariant.id, qty);
-      setFeedback(qty > 1 ? `${qty} peças adicionadas com combo aplicado.` : 'Peça adicionada à sacola.');
+      setFeedback(qty > 1 ? `${qty} peças adicionadas com combo aplicado.` : t.modal_added);
       trackEcommerceEvent('add_to_cart', {
         currency: 'BRL',
         value: (effectivePrice * qty) / 100,
@@ -250,7 +272,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 </div>
 
                 <h2 className="mt-2 font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#141414]">
-                  {product.name}
+                  {tProduct(product.name)}
                 </h2>
 
                 <div className="mt-4 flex items-baseline gap-3">
@@ -261,29 +283,27 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     </span>
                   )}
                   <span className="ml-auto text-xs text-[#666666] tabular-nums">
-                    ou 6x de {formatBRL(Math.round(effectivePrice / 6))}
+                    {t.modal_installments} {formatBRL(Math.round(effectivePrice / 6))}
                   </span>
                 </div>
 
                 {product.bundle_qty && product.bundle_price_cents && (
                   <div className="mt-3 border border-[#141414] bg-[#F5F5F5] px-3.5 py-2.5 text-xs text-[#444444]">
-                    <strong className="text-[#141414] uppercase tracking-wider">Promoção Combo:</strong> Leve{' '}
-                    <strong className="text-[#141414] tabular-nums">{product.bundle_qty} unidades</strong> por{' '}
+                    <strong className="text-[#141414] uppercase tracking-wider">{t.modal_combo_label}</strong>{' '}
+                    <strong className="text-[#141414] tabular-nums">{product.bundle_qty}x</strong>{' '}
                     <strong className="text-[#141414] tabular-nums">{formatBRL(product.bundle_price_cents)}</strong>{' '}
-                    <span className="text-[#666666]">
-                      (desconto automático na sacola — pode misturar modelos, cores e tamanhos da promoção).
-                    </span>
+                    <span className="text-[#666666]">{t.modal_combo_desc}</span>
                   </div>
                 )}
 
-                <p className="mt-5 text-sm leading-relaxed text-[#444444]">{product.description}</p>
+                <p className="mt-5 text-sm leading-relaxed text-[#444444]">{tProductDesc(product.description)}</p>
 
                 {/* Variants Matrix */}
                 <div className="mt-6 border-t border-[#EFEFEF] pt-5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold uppercase tracking-wider text-[#141414]">Tamanho &amp; Cor</span>
+                    <span className="font-semibold uppercase tracking-wider text-[#141414]">{t.modal_size_color}</span>
                     <span className="text-[#666666] tabular-nums">
-                      {selectedVariant ? `${selectedVariant.stock} em estoque` : 'Selecione'}
+                      {selectedVariant ? `${selectedVariant.stock} ${t.modal_in_stock_count}` : t.modal_select}
                     </span>
                   </div>
 
@@ -311,7 +331,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                               style={{ backgroundColor: v.color_hex }}
                             />
                             <span>
-                              {v.size} · {v.color}
+                              {tVariant(v.size)} · {tVariant(v.color)}
                             </span>
                           </span>
                           <span className="font-mono text-[11px] tabular-nums opacity-75">{out ? '0' : v.stock}</span>
@@ -333,13 +353,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       className="flex-1 flex items-center justify-center gap-2 bg-[#141414] px-6 py-3.5 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#333333] disabled:opacity-40 transition-colors"
                     >
                       {!selectedVariant || selectedVariant.stock <= 0
-                        ? 'Esgotado'
-                        : `Comprar Agora · ${formatBRL(effectivePrice)}`}
+                        ? t.btn_sold_out
+                        : `${t.modal_buy_now_price} · ${formatBRL(effectivePrice)}`}
                     </button>
                     <button
                       type="button"
                       onClick={() => onToggleFavorite(product.id)}
-                      aria-label="Salvar nos favoritos"
+                      aria-label={t.favorites}
                       className={`inline-flex w-12 items-center justify-center border transition-colors ${
                         isFav
                           ? 'border-[#141414] bg-[#141414] text-white'
@@ -360,7 +380,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         onClick={() => onBuyNow(product, selectedVariant.id, product.bundle_qty!)}
                         className="w-full border border-[#141414] bg-[#141414] px-5 py-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#333333] disabled:opacity-40 transition-colors"
                       >
-                        Comprar {product.bundle_qty} por {formatBRL(product.bundle_price_cents)} Agora
+                        {t.modal_buy_bundle
+                          .replace('{qty}', String(product.bundle_qty))
+                          .replace('{price}', formatBRL(product.bundle_price_cents))}
                       </button>
                     )}
 
@@ -371,8 +393,20 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     className="w-full flex items-center justify-center gap-2 border border-[#141414] bg-white px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#141414] hover:bg-[#F5F5F5] disabled:opacity-40 transition-colors"
                   >
                     <ShoppingBag className="h-3.5 w-3.5" />
-                    {adding ? 'Adicionando...' : 'Adicionar à Sacola'}
+                    {adding ? t.modal_adding : t.modal_add_bag}
                   </button>
+
+                  {selectedVariant && selectedVariant.stock > 0 && (
+                    <a
+                      href={productWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full flex items-center justify-center gap-2 border border-[#141414] bg-[#F5F5F5] px-5 py-3 text-xs font-bold uppercase tracking-wider text-[#141414] hover:bg-[#141414] hover:text-white transition-colors"
+                    >
+                      <MessageCircle className="h-4 w-4 shrink-0" />
+                      <span>{t.modal_buy_whatsapp}</span>
+                    </a>
+                  )}
                 </div>
 
                 {feedback && (
@@ -382,19 +416,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 )}
 
                 <div className="mt-6 border-t border-[#EFEFEF] pt-4 text-xs text-[#666666] space-y-1.5">
+                  <p>{t.modal_payment_note}</p>
                   <p>
-                    Pagamento via <strong className="text-[#141414]">PIX</strong>,{' '}
-                    <strong className="text-[#141414]">Cartão de Crédito (até 6x)</strong> ou{' '}
-                    <strong className="text-[#141414]">Cartão de Débito</strong>.
-                  </p>
-                  <p>
-                    Ganhe até{' '}
                     <span className="text-[#141414] font-semibold tabular-nums">
-                      {Math.floor((effectivePrice / 100) * (user?.tier.multiplier || 1))} pontos
+                      +{Math.floor((effectivePrice / 100) * (user?.tier.multiplier || 1))}
                     </span>{' '}
-                    no NEURÓTIC Black Club com esta peça.
+                    {t.modal_loyalty_earn}
                   </p>
-                  <p>Troca garantida em até 30 dias. Envio rastreado via Correios / Melhor Envio.</p>
+                  <p>{t.modal_shipping_note}</p>
                 </div>
               </div>
             </div>

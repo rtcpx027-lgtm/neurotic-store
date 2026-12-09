@@ -84,7 +84,24 @@ function buildDeterministicAssistantReply(params: {
   products: DbProductSummary[];
   variants: DbVariantSummary[];
   whatsappUrl: string;
+  locale?: string;
 }): string {
+  const loc = (params.locale || 'pt').toLowerCase().slice(0, 2);
+  if (loc !== 'pt') {
+    const quickMap: Record<string, string> = {
+      en: `Hello! I am **NEURÓTIC IA** from **NEURÓTIC STREETWEAR** (Brazil ↔ Europe). Tees & Tanks are **R$ 59.99** (**2 for R$ 100** auto-combo in bag) and Bucket Hats are **R$ 75.00**. You can buy directly or send your order straight to our WhatsApp (+352 661 339 966) below!`,
+      fr: `Bonjour ! Je suis **NEURÓTIC IA** (**NEURÓTIC STREETWEAR**, Brésil ↔ Europe). T-shirts à **R$ 59,99** (offre **2 pour R$ 100**) et Bucket Hats à **R$ 75,00**. Finalisez en ligne ou envoyez votre commande directement sur WhatsApp (+352 661 339 966) ci-dessous !`,
+      es: `¡Hola! Soy **NEURÓTIC IA** (**NEURÓTIC STREETWEAR**, Brasil ↔ Europa). Camisetas a **R$ 59,99** (**2 por R$ 100**) y Bucket Hats a **R$ 75,00**. Finaliza online o envía tu pedido directo a WhatsApp (+352 661 339 966).`,
+      de: `Hallo! Ich bin **NEURÓTIC IA** (**NEURÓTIC STREETWEAR**, Brasilien ↔ Europa). Shirts für **R$ 59,99** (**2 für R$ 100** Kombi) und Bucket Hats für **R$ 75,00**. Bestellen Sie direkt oder über WhatsApp (+352 661 339 966).`,
+      it: `Ciao! Sono **NEURÓTIC IA** (**NEURÓTIC STREETWEAR**, Brasile ↔ Europa). T-shirt a **R$ 59,99** (**2 a R$ 100**) e Bucket Hat a **R$ 75,00**. Ordina sul sito o invia su WhatsApp (+352 661 339 966).`,
+      ru: `Здравствуйте! Я **NEURÓTIC IA** (**NEURÓTIC STREETWEAR**, Бразилия ↔ Европа). Футболки и майки стоят **R$ 59,99** (**акция 2 за R$ 100**), панамы Bucket Hat — **R$ 75,00**. Оформите заказ на сайте или отправьте прямо в наш WhatsApp (+352 661 339 966)!`,
+    };
+    const q = params.message.toLowerCase();
+    if (/story|histor|истори|comb|100|pay|pag|оплат|size|talla|размер|ship|envi|достав/i.test(q) && loc === 'ru') {
+      return `**NEURÓTIC STREETWEAR** создана Рони (Итараре, Бразилия → Европа). Футболки: **R$ 59,99** (комбо **2 за R$ 100**), панама Bucket Hat: **R$ 75,00**. Доступна оплата PIX, картой и быстрый заказ в WhatsApp (+352 661 339 966).`;
+    }
+    return quickMap[loc] || quickMap.en;
+  }
   const q = params.message.toLowerCase();
 
   if (
@@ -162,13 +179,14 @@ export async function askNeuroticAssistant(params: {
   message: string;
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   userId?: number;
+  locale?: string;
 }): Promise<{ reply: string; whatsappUrl: string }> {
   const settingsRows = db.prepare(`SELECT key, value FROM store_settings`).all() as Array<{
     key: string;
     value: string;
   }>;
   const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
-  const waNum = (settings.whatsapp_number || '5511999990000').replace(/\D/g, '');
+  const waNum = (settings.whatsapp_number || '352661339966').replace(/\D/g, '');
   const whatsappUrl = `https://wa.me/${waNum}?text=${encodeURIComponent(
     'Olá equipe NEURÓTIC! Fui encaminhado pela NEURÓTIC IA e preciso de atendimento.'
   )}`;
@@ -236,8 +254,19 @@ export async function askNeuroticAssistant(params: {
     }
   }
 
+  const languageLabelMap: Record<string, string> = {
+    pt: 'Português (BR)',
+    en: 'English',
+    fr: 'Français (French)',
+    es: 'Español (Spanish)',
+    de: 'Deutsch (German)',
+    it: 'Italiano (Italian)',
+    ru: 'Русский (Russian)',
+  };
+  const visitorLangLabel = languageLabelMap[(params.locale || 'pt').toLowerCase().slice(0, 2)] || 'Português (BR)';
+
   const systemInstruction = `Você é a NEURÓTIC IA, assistente oficial da marca de moda de rua e streetwear NEURÓTIC STREETWEAR (tema Clean Store em preto e branco).
-Tom de voz: autêntico, urbano, direto, respeitoso e acolhedor em Português (BR).
+IDIOMA OBRIGATÓRIO DA RESPOSTA: Responda SEMPRE no idioma do visitante detectado (${visitorLangLabel}), mantendo naturalidade, tom urbano, autêntico e direto.
 
 HISTÓRIA OFICIAL DA MARCA (USE SEMPRE QUE PERGUNTAREM COMO SURGIU, QUAL A HISTÓRIA/ESTÓRIA OU DE ONDE VEIO A NEURÓTIC):
 ${NEUROTIC_BRAND_STORY}
@@ -273,6 +302,7 @@ ${customerContext}`;
         products,
         variants,
         whatsappUrl,
+        locale: params.locale,
       }),
       whatsappUrl,
     };
@@ -327,6 +357,7 @@ ${customerContext}`;
       products,
       variants,
       whatsappUrl,
+      locale: params.locale,
     }),
     whatsappUrl,
   };

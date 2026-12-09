@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Download, ExternalLink, MessageCircle, Send, WifiOff, X } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { useI18n } from '../i18n';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 interface AssistantAndWhatsAppProps {
@@ -22,22 +23,17 @@ function renderFormattedMessage(text: string): React.ReactNode {
   });
 }
 
-const QUICK_PROMPTS = [
-  'Qual foi a história da NEURÓTIC?',
-  'Como funciona o combo 2 por R$ 100?',
-  'Quais formas de pagamento aceitam?',
-];
-
 export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
   whatsappNumber,
   whatsappMessage,
 }) => {
+  const { locale, t } = useI18n();
   const [chatOpen, setChatOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string; waUrl?: string }>>([
     {
       role: 'assistant',
-      text: 'Olá! Sou a **NEURÓTIC IA** da NEURÓTIC STREETWEAR. Posso contar a história da marca (de Itararé/ES ao mundo), consultar tamanhos em estoque, explicar o combo 2 por R$ 100 ou tirar dúvidas sobre PIX, crédito e débito.',
+      text: t.ai_welcome,
     },
   ]);
   const [sending, setSending] = useState(false);
@@ -45,15 +41,23 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].role === 'assistant') {
+        return [{ role: 'assistant', text: t.ai_welcome }];
+      }
+      return prev;
+    });
+  }, [t.ai_welcome]);
+
+  useEffect(() => {
     if (chatOpen && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [chatOpen, messages, sending]);
 
-  const cleanWa = (whatsappNumber || '5511999990000').replace(/\D/g, '');
-  const waHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
-    whatsappMessage || 'Olá! Gostaria de falar com a equipe NEURÓTIC.'
-  )}`;
+  const cleanWa = (whatsappNumber || '352661339966').replace(/\D/g, '') || '352661339966';
+  const greeting = locale === 'pt' && whatsappMessage ? whatsappMessage : t.wa_default_greeting;
+  const waHref = `https://wa.me/${cleanWa}?text=${encodeURIComponent(greeting)}`;
 
   const sendMessage = async (rawText: string) => {
     if (!rawText.trim() || sending) return;
@@ -68,6 +72,7 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
         method: 'POST',
         body: JSON.stringify({
           message: userMsg,
+          locale,
           history: nextHistory.slice(-8).map((m) => ({
             role: m.role,
             text: m.text.slice(0, 3500),
@@ -98,7 +103,7 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
     <>
       {!isOnline && (
         <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 border border-[#141414] bg-white px-3 py-2 text-xs text-[#141414] shadow-md">
-          <WifiOff className="h-3.5 w-3.5" /> Modo offline — catálogo em cache
+          <WifiOff className="h-3.5 w-3.5" /> {t.offline_notice}
         </div>
       )}
 
@@ -118,11 +123,11 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
           href={waHref}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Atendimento via WhatsApp NEURÓTIC"
+          aria-label="WhatsApp NEURÓTIC (+352 661339966)"
           className="inline-flex h-11 items-center gap-2 bg-[#141414] px-4 text-xs font-bold tracking-wider text-white shadow-lg hover:bg-[#333333] transition-colors"
         >
           <MessageCircle className="h-4 w-4" />
-          <span className="hidden sm:inline">WhatsApp</span>
+          <span>{t.wa_button_label}</span>
         </a>
       </div>
 
@@ -132,7 +137,7 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
           <div className="flex items-center justify-between border-b border-[#E5E5E5] bg-[#141414] px-4 py-3 text-white">
             <div>
               <h3 className="font-display text-sm font-bold uppercase tracking-widest">NEURÓTIC IA</h3>
-              <p className="text-[11px] text-zinc-300">História, catálogo e atendimento instantâneo</p>
+              <p className="text-[11px] text-zinc-300">{t.ai_subtitle}</p>
             </div>
             <button
               type="button"
@@ -162,7 +167,7 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
                     rel="noopener noreferrer"
                     className="mt-2 inline-flex items-center gap-1 border border-[#141414] px-2.5 py-1 text-[11px] font-semibold text-[#141414] hover:bg-[#141414] hover:text-white"
                   >
-                    Falar no WhatsApp <ExternalLink className="h-3 w-3" />
+                    {t.ai_open_wa} <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
               </div>
@@ -170,7 +175,7 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
 
             {messages.length <= 2 && !sending && (
               <div className="flex flex-wrap gap-1.5 pt-1">
-                {QUICK_PROMPTS.map((q) => (
+                {t.ai_quick_prompts.map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -183,14 +188,14 @@ export const AssistantAndWhatsApp: React.FC<AssistantAndWhatsAppProps> = ({
               </div>
             )}
 
-            {sending && <p className="text-[11px] text-[#666666]">Consultando NEURÓTIC IA...</p>}
+            {sending && <p className="text-[11px] text-[#666666]">{t.ai_loading}</p>}
           </div>
 
           <form onSubmit={handleSend} className="flex border-t border-[#E5E5E5] bg-white p-2">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Pergunte a história, tamanhos ou frete..."
+              placeholder={t.ai_placeholder}
               className="flex-1 bg-transparent px-2.5 py-2 text-xs text-[#141414] placeholder:text-[#888888] focus:outline-none"
             />
             <button

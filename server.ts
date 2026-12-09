@@ -608,6 +608,40 @@ app.get('/api/bootstrap', (req: AuthenticatedRequest, res) => {
 
   const csrfToken = ensureCsrfCookie(req, res);
 
+  const rawCountryHeader =
+    req.headers['cf-ipcountry'] ||
+    req.headers['x-vercel-ip-country'] ||
+    req.headers['x-appengine-country'] ||
+    req.headers['cloudfront-viewer-country'] ||
+    req.headers['fly-client-country'] ||
+    req.headers['x-country-code'] ||
+    '';
+  const countryCode =
+    typeof rawCountryHeader === 'string' && /^[A-Za-z]{2}$/.test(rawCountryHeader.trim())
+      ? rawCountryHeader.trim().toUpperCase()
+      : null;
+
+  const countryLocaleMap: Record<string, string> = {
+    BR: 'pt', PT: 'pt', AO: 'pt', MZ: 'pt', CV: 'pt',
+    US: 'en', GB: 'en', CA: 'en', AU: 'en', NZ: 'en', IE: 'en',
+    RU: 'ru', BY: 'ru', KZ: 'ru', KG: 'ru',
+    FR: 'fr', LU: 'fr', BE: 'fr', MC: 'fr',
+    ES: 'es', MX: 'es', AR: 'es', CO: 'es', CL: 'es', UY: 'es',
+    DE: 'de', AT: 'de', CH: 'de',
+    IT: 'it',
+  };
+  let detectedLocale = (countryCode && countryLocaleMap[countryCode]) || '';
+  if (!detectedLocale) {
+    const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
+    if (acceptLang.startsWith('ru')) detectedLocale = 'ru';
+    else if (acceptLang.startsWith('fr')) detectedLocale = 'fr';
+    else if (acceptLang.startsWith('de')) detectedLocale = 'de';
+    else if (acceptLang.startsWith('es')) detectedLocale = 'es';
+    else if (acceptLang.startsWith('it')) detectedLocale = 'it';
+    else if (acceptLang.startsWith('en')) detectedLocale = 'en';
+    else detectedLocale = 'pt';
+  }
+
   res.json({
     csrf_token: csrfToken,
     cart_token: cart.cart_token,
@@ -616,6 +650,10 @@ app.get('/api/bootstrap', (req: AuthenticatedRequest, res) => {
     user: userProfile,
     favorites,
     cart: cartData,
+    geo: {
+      country_code: countryCode,
+      detected_locale: detectedLocale,
+    },
     integrations: {
       mercado_pago_live: isMercadoPagoConfigured(),
       melhor_envio_live: Boolean(process.env.MELHOR_ENVIO_TOKEN?.trim()),
@@ -1840,6 +1878,7 @@ app.post('/api/newsletter', (req, res) => {
 app.post('/api/ai/chat', aiLimiter, async (req: AuthenticatedRequest, res) => {
   const schema = z.object({
     message: z.string().min(1).max(3000),
+    locale: z.string().max(10).optional(),
     history: z
       .array(
         z.object({
@@ -1864,6 +1903,7 @@ app.post('/api/ai/chat', aiLimiter, async (req: AuthenticatedRequest, res) => {
         text: sanitizePlainText(h.text, 4000),
       })),
       userId: req.authUser?.id,
+      locale: parsed.data.locale,
     });
     res.json(result);
   } catch (err) {

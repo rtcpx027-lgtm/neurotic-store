@@ -135,6 +135,10 @@ export interface BootstrapData {
   user: UserProfile | null;
   favorites: number[];
   cart: CartState;
+  geo?: {
+    country_code: string | null;
+    detected_locale: string;
+  };
   integrations: {
     mercado_pago_live: boolean;
     melhor_envio_live: boolean;

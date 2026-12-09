@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export interface GallerySlide {
   src: string;
@@ -118,6 +119,7 @@ interface PhotoCarouselGalleryProps {
 }
 
 export const PhotoCarouselGallery: React.FC<PhotoCarouselGalleryProps> = ({ onSelectProductSlug }) => {
+  const { t, tProduct } = useI18n();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -177,11 +179,9 @@ export const PhotoCarouselGallery: React.FC<PhotoCarouselGalleryProps> = ({ onSe
     <div id="galeria-neurotic" className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5E5E5] pb-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#666666]">
-            Lookbook Real · Passe para o lado →
-          </p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#666666]">{t.gallery_eyebrow}</p>
           <h2 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-[#141414]">
-            Galeria de Fotos NEURÓTIC
+            {t.gallery_title}
           </h2>
         </div>
 
@@ -240,7 +240,7 @@ export const PhotoCarouselGallery: React.FC<PhotoCarouselGalleryProps> = ({ onSe
               </button>
               <div className="flex flex-1 items-center justify-between gap-2 border-t border-[#E5E5E5] p-3 text-xs">
                 <div className="min-w-0">
-                  <p className="font-semibold text-[#141414] truncate">{slide.caption}</p>
+                  <p className="font-semibold text-[#141414] truncate">{tProduct(slide.caption)}</p>
                   <p className="text-[11px] text-[#666666] truncate">{slide.subcaption}</p>
                 </div>
                 {slide.productSlug && (
@@ -249,7 +249,7 @@ export const PhotoCarouselGallery: React.FC<PhotoCarouselGalleryProps> = ({ onSe
                     onClick={() => onSelectProductSlug(slide.productSlug!)}
                     className="shrink-0 border border-[#141414] px-2.5 py-1.5 text-[11px] font-semibold text-[#141414] hover:bg-[#141414] hover:text-white transition-colors whitespace-nowrap"
                   >
-                    Ver Peça
+                    {t.gallery_see_piece}
                   </button>
                 )}
               </div>
@@ -360,7 +360,7 @@ export const PhotoCarouselGallery: React.FC<PhotoCarouselGalleryProps> = ({ onSe
                   }}
                   className="bg-white px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#111114] hover:bg-zinc-200"
                 >
-                  Ver Peça no Catálogo
+                  {t.gallery_see_catalog}
                 </button>
               </div>
             )}

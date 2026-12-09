@@ -1,6 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Copy, CreditCard, Lock, Minus, Plus, QrCode, ShieldCheck, Tag, Truck } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  Lock,
+  MessageCircle,
+  Minus,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  Tag,
+  Truck,
+} from 'lucide-react';
 import { apiFetch, formatBRL, trackEcommerceEvent } from '../lib/api';
+import { useI18n } from '../i18n';
 import type { CartState, Product, ShippingQuote, UserProfile } from '../types';
 
 export interface DirectCheckoutItem {
@@ -16,6 +30,7 @@ interface CheckoutViewProps {
   directItems?: DirectCheckoutItem[] | null;
   onUpdateDirectItems?: (items: DirectCheckoutItem[] | null) => void;
   mercadoPagoLive: boolean;
+  whatsappNumber?: string;
   onBack: () => void;
   onOrderCompleted: () => Promise<void>;
 }
@@ -49,9 +64,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   directItems,
   onUpdateDirectItems,
   mercadoPagoLive,
+  whatsappNumber = '352661339966',
   onBack,
   onOrderCompleted,
 }) => {
+  const { locale, t, tProduct, tVariant } = useI18n();
   const isDirectMode = Boolean(directItems && directItems.length > 0);
   const [directPreview, setDirectPreview] = useState<CartState | null>(null);
   const [directCouponInput, setDirectCouponInput] = useState('');
@@ -81,6 +98,9 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<CheckoutResult | null>(null);
+  const [confirmedWaSummary, setConfirmedWaSummary] = useState<string>('');
+  const [autoSendWhatsApp, setAutoSendWhatsApp] = useState(true);
+  const [copiedWaSummary, setCopiedWaSummary] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
   const [confirmingSandbox, setConfirmingSandbox] = useState(false);
 
@@ -237,6 +257,54 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
   const selectedQuote = quotes.find((q) => q.id === selectedQuoteId) || quotes[0];
   const totalCents =
     Math.max(0, activeCart.subtotal_cents - activeCart.discount_cents) + (selectedQuote ? selectedQuote.price_cents : 0);
+  const cleanWa = (whatsappNumber || '352661339966').replace(/\D/g, '') || '352661339966';
+
+  const buildOrderWhatsAppMessage = (
+    orderNumber?: string,
+    finalTotalCents?: number,
+    paymentStatusText?: string
+  ): string => {
+    const cleanLast4 = cardLast4Input.replace(/\D/g, '').slice(-4).padStart(4, '4');
+    const payLabel =
+      paymentMethod === 'pix'
+        ? 'PIX'
+        : paymentMethod === 'credit_card'
+        ? `Cartão de Crédito (${installments}x · ${cardBrand} •••• ${cleanLast4})`
+        : `Cartão de Débito (${cardBrand} •••• ${cleanLast4})`;
+    const addressLine = [street, number, complement, neighborhood, city && stateUf ? `${city}/${stateUf}` : city]
+      .filter(Boolean)
+      .join(', ');
+    return [
+      orderNumber
+        ? `Olá NEURÓTIC STREETWEAR! Acabei de finalizar o pedido *${orderNumber}*:`
+        : 'Olá NEURÓTIC STREETWEAR! Gostaria de finalizar meu pedido pelo WhatsApp:',
+      '',
+      ...activeCart.items.map((item) => {
+        const unit = item.promo_price_cents ?? item.price_cents;
+        return `• ${item.quantity}x ${item.name} (${item.size} · ${item.color}) — ${formatBRL(unit * item.quantity)}`;
+      }),
+      '',
+      activeCart.bundle_discount_cents > 0 ? `Combo 2 por R$ 100: -${formatBRL(activeCart.bundle_discount_cents)}` : '',
+      activeCart.coupon_discount_cents > 0 && activeCart.coupon
+        ? `Cupom (${activeCart.coupon.code}): -${formatBRL(activeCart.coupon_discount_cents)}`
+        : '',
+      selectedQuote
+        ? `Frete: ${selectedQuote.carrier} (${selectedQuote.service}) — ${
+            selectedQuote.price_cents === 0 ? 'Grátis' : formatBRL(selectedQuote.price_cents)
+          }`
+        : '',
+      `Total: *${formatBRL(finalTotalCents ?? totalCents)}*`,
+      `Pagamento: ${payLabel}${paymentStatusText ? ` (${paymentStatusText})` : ''}`,
+      name || phone ? `Cliente: ${name || '-'}${phone ? ` · Tel: ${phone}` : ''}` : '',
+      email ? `E-mail: ${email}` : '',
+      addressLine || cep ? `Entrega: ${addressLine || '-'}${cep ? ` (CEP ${cep})` : ''}` : '',
+      locale !== 'pt' ? `Idioma do cliente: ${locale.toUpperCase()}` : '',
+    ]
+      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .join('\n');
+  };
+
+  const directWaUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent(buildOrderWhatsAppMessage())}`;
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -271,11 +339,34 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         payload.card_last4 = cleanLast4;
       }
 
+      // Snapshot items & summary before onOrderCompleted() clears the cart
+      const preSnapshotTotal = totalCents;
       const data = await apiFetch<CheckoutResult>('/api/checkout', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
+      const paymentStatusLabel =
+        data.order.payment_status === 'paid' ? 'Pagamento Aprovado' : 'Aguardando Pagamento';
+      const summaryText = buildOrderWhatsAppMessage(
+        data.order.order_number,
+        data.order.total_cents || preSnapshotTotal,
+        paymentStatusLabel
+      );
+      setConfirmedWaSummary(summaryText);
+      setCopiedWaSummary(false);
       setResult(data);
+
+      if (autoSendWhatsApp) {
+        const waUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent(summaryText)}`;
+        const anchor = document.createElement('a');
+        anchor.href = waUrl;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      }
+
       if (!isDirectMode) {
         await onOrderCompleted();
       }
@@ -298,6 +389,9 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         method: 'POST',
         body: JSON.stringify({ order_number: result.order.order_number }),
       });
+      setConfirmedWaSummary((prev) =>
+        prev ? prev.replace('(Aguardando Pagamento)', '(Pagamento Aprovado)') : prev
+      );
       setResult({
         order: updated.order,
         transaction: updated.transaction,
@@ -320,22 +414,71 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
   if (result) {
     const isPaid = result.order.payment_status === 'paid';
+    const isCardOrder = Boolean(result.transaction.card_brand || result.transaction.card_last4);
+    const confirmedWaText =
+      confirmedWaSummary ||
+      `Olá NEURÓTIC STREETWEAR! Acabei de finalizar o pedido ${result.order.order_number} no valor de ${formatBRL(
+        result.order.total_cents
+      )}.`;
+    const confirmedWaUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent(confirmedWaText)}`;
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-8">
         <div className="border border-[#E5E5E5] bg-white p-6 sm:p-10 text-[#141414]">
-          <div className="flex items-center gap-3">
-            {isPaid ? <CheckCircle2 className="h-6 w-6 text-[#141414]" /> : <QrCode className="h-6 w-6 text-[#141414]" />}
-            <div>
-              <p className="text-xs font-mono uppercase tracking-widest text-[#666666]">
-                Pedido {result.order.order_number}
-              </p>
-              <h2 className="font-display text-2xl font-bold uppercase">
-                {isPaid ? 'Pagamento Confirmado' : 'Aguardando Pagamento'}
-              </h2>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              {isPaid ? <CheckCircle2 className="h-6 w-6 text-[#141414]" /> : <QrCode className="h-6 w-6 text-[#141414]" />}
+              <div>
+                <p className="text-xs font-mono uppercase tracking-widest text-[#666666]">
+                  {result.order.order_number}
+                </p>
+                <h2 className="font-display text-2xl font-bold uppercase">
+                  {isPaid ? t.checkout_confirmed_title : t.checkout_waiting_title}
+                </h2>
+              </div>
             </div>
+            <span className="border border-[#141414] bg-[#F5F5F5] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#141414]">
+              {isCardOrder
+                ? `${result.transaction.card_brand || 'CARTÃO'} •••• ${result.transaction.card_last4 || '4242'}${
+                    result.transaction.installments > 1 ? ` (${result.transaction.installments}x)` : ''
+                  }`
+                : 'PIX'}
+            </span>
           </div>
 
           <p className="mt-4 text-sm text-[#444444]">{result.message}</p>
+
+          <div className="mt-6 border border-[#141414] bg-[#FAFAFA] p-4 sm:p-5 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#141414]">
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span>{t.checkout_wa_dispatched_title}</span>
+            </div>
+            <p className="text-xs text-[#555555] leading-relaxed">{t.checkout_wa_dispatched_desc}</p>
+            <pre className="max-h-44 overflow-y-auto whitespace-pre-wrap border border-[#E5E5E5] bg-white p-3 font-mono text-[11px] text-[#333333]">
+              {confirmedWaText}
+            </pre>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <a
+                href={confirmedWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-2 bg-[#141414] px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#333333] transition-colors"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" />
+                <span>{t.checkout_send_confirmed_wa}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(confirmedWaText);
+                  setCopiedWaSummary(true);
+                }}
+                className="flex w-full items-center justify-center gap-2 border border-[#141414] bg-white px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#141414] hover:bg-[#141414] hover:text-white transition-colors"
+              >
+                <Copy className="h-3.5 w-3.5 shrink-0" />
+                <span>{copiedWaSummary ? t.checkout_copied_wa_msg : t.checkout_copy_wa_msg}</span>
+              </button>
+            </div>
+          </div>
 
           {result.transaction.is_sandbox === 1 && (
             <div className="mt-4 border border-[#E5E5E5] bg-[#F5F5F5] p-3.5 text-xs text-[#444444]">
@@ -367,7 +510,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                   }}
                   className="inline-flex items-center gap-1.5 bg-[#141414] px-3 py-2 text-xs font-semibold text-white hover:bg-[#333333]"
                 >
-                  <Copy className="h-3.5 w-3.5" /> {copiedPix ? 'Copiado' : 'Copiar'}
+                  <Copy className="h-3.5 w-3.5" /> {copiedPix ? 'OK' : 'Copiar'}
                 </button>
               </div>
             </div>
@@ -379,7 +522,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 type="button"
                 disabled={confirmingSandbox}
                 onClick={handleSandboxWebhookConfirm}
-                className="w-full bg-[#141414] py-3.5 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#333333] transition-colors"
+                className="w-full border border-[#141414] bg-white py-3.5 text-xs font-bold uppercase tracking-widest text-[#141414] hover:bg-[#141414] hover:text-white transition-colors"
               >
                 {confirmingSandbox
                   ? 'Processando Webhook HMAC...'
@@ -390,17 +533,18 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#EFEFEF] pt-5 text-xs text-[#666666]">
             <span>
-              Total: <strong className="text-[#141414] tabular-nums">{formatBRL(result.order.total_cents)}</strong>
+              {t.checkout_total}:{' '}
+              <strong className="text-[#141414] tabular-nums">{formatBRL(result.order.total_cents)}</strong>
             </span>
             <span>
-              Status do Pedido: <strong className="text-[#141414] uppercase">{result.order.order_status}</strong>
+              Status: <strong className="text-[#141414] uppercase">{result.order.order_status}</strong>
             </span>
             <button
               type="button"
               onClick={onBack}
               className="border border-[#141414] px-5 py-2.5 text-xs font-semibold text-[#141414] hover:bg-[#141414] hover:text-white transition-colors"
             >
-              Voltar para a Loja
+              {t.checkout_back_store}
             </button>
           </div>
         </div>
@@ -433,18 +577,16 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         onClick={onBack}
         className="mb-6 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#666666] hover:text-[#141414]"
       >
-        <ArrowLeft className="h-4 w-4" /> Voltar para o Catálogo
+        <ArrowLeft className="h-4 w-4" /> {t.checkout_back}
       </button>
 
       <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#E5E5E5] pb-5">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold uppercase text-[#141414]">
-            {isDirectMode ? 'Compra Direta NEURÓTIC' : 'Checkout Seguro NEURÓTIC'}
+            {isDirectMode ? t.checkout_direct_title : t.checkout_title}
           </h1>
           <p className="mt-1 text-xs text-[#666666]">
-            {isDirectMode
-              ? 'Finalize diretamente sem precisar adicionar ao carrinho — pague via PIX, Cartão de Crédito ou Débito.'
-              : 'Dados criptografados. Nunca armazenamos números completos de cartão ou CVV.'}
+            {isDirectMode ? t.checkout_direct_sub : t.checkout_sub}
           </p>
         </div>
         <div className="inline-flex items-center gap-2 border border-[#E5E5E5] bg-white px-3 py-1.5 text-xs text-[#444444]">
@@ -458,11 +600,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
         <div className="lg:col-span-7 space-y-6">
           <section className="border border-[#E5E5E5] bg-white p-6 space-y-4">
             <h2 className="font-display text-lg font-bold uppercase tracking-wider text-[#141414]">
-              01. Identificação
+              {t.checkout_step1}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
-                <label className="block text-xs text-[#666666] mb-1">Nome completo</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_name}</label>
                 <input
                   required
                   value={name}
@@ -481,12 +623,12 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#666666] mb-1">WhatsApp / Telefone</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_phone}</label>
                 <input
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="(11) 99999-9999"
+                  placeholder="+352 661 339 966"
                   className="w-full border border-[#E5E5E5] bg-[#F5F5F5] px-3 py-2.5 text-sm text-[#141414] focus:border-[#141414] focus:outline-none"
                 />
               </div>
@@ -495,11 +637,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
           <section className="border border-[#E5E5E5] bg-white p-6 space-y-4">
             <h2 className="font-display text-lg font-bold uppercase tracking-wider text-[#141414]">
-              02. Entrega &amp; Frete
+              {t.checkout_step2}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs text-[#666666] mb-1">CEP (8 dígitos)</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_cep}</label>
                 <input
                   required
                   value={cep}
@@ -510,7 +652,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs text-[#666666] mb-1">Rua / Avenida</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_street}</label>
                 <input
                   required
                   value={street}
@@ -519,7 +661,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#666666] mb-1">Número</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_number}</label>
                 <input
                   required
                   value={number}
@@ -528,7 +670,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#666666] mb-1">Complemento</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_complement}</label>
                 <input
                   value={complement}
                   onChange={(e) => setComplement(e.target.value)}
@@ -536,7 +678,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#666666] mb-1">Bairro</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_neighborhood}</label>
                 <input
                   required
                   value={neighborhood}
@@ -545,7 +687,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs text-[#666666] mb-1">Cidade</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_city}</label>
                 <input
                   required
                   value={city}
@@ -554,7 +696,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#666666] mb-1">UF</label>
+                <label className="block text-xs text-[#666666] mb-1">{t.checkout_state}</label>
                 <input
                   required
                   maxLength={2}
@@ -565,11 +707,11 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
               </div>
             </div>
 
-            {shippingLoading && <p className="text-xs text-[#666666]">Consultando opções de frete...</p>}
+            {shippingLoading && <p className="text-xs text-[#666666]">...</p>}
             {quotes.length > 0 && (
               <div className="space-y-2 pt-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#141414] flex items-center gap-1.5">
-                  <Truck className="h-3.5 w-3.5" /> Selecione o Envio
+                  <Truck className="h-3.5 w-3.5" /> {t.checkout_select_shipping}
                 </p>
                 {quotes.map((q) => (
                   <label
@@ -589,7 +731,7 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                         className="accent-[#141414]"
                       />
                       <span>
-                        <strong className="text-[#141414]">{q.carrier}</strong> — {q.service} ({q.eta_days} dia(s) úteis)
+                        <strong className="text-[#141414]">{q.carrier}</strong> — {q.service} ({q.eta_days}d)
                       </span>
                     </span>
                     <span className="font-bold text-[#141414] tabular-nums">
@@ -603,13 +745,13 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
           <section className="border border-[#E5E5E5] bg-white p-6 space-y-4">
             <h2 className="font-display text-lg font-bold uppercase tracking-wider text-[#141414]">
-              03. Pagamento Seguro
+              {t.checkout_step3}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {[
-                { id: 'pix', label: 'PIX', sub: 'QR Code instantâneo' },
-                { id: 'credit_card', label: 'Cartão de Crédito', sub: 'Até 6x sem juros' },
-                { id: 'debit_card', label: 'Cartão de Débito', sub: 'Pagamento à vista' },
+                { id: 'pix', label: t.checkout_pay_pix, sub: t.checkout_pay_pix_sub },
+                { id: 'credit_card', label: t.checkout_pay_credit, sub: t.checkout_pay_credit_sub },
+                { id: 'debit_card', label: t.checkout_pay_debit, sub: t.checkout_pay_debit_sub },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -698,21 +840,45 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
           {error && <p className="border border-[#141414] bg-white p-3 text-xs font-medium text-[#141414]">{error}</p>}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full flex items-center justify-center gap-2 bg-[#141414] py-4 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#333333] disabled:opacity-50 transition-colors"
-          >
-            <CreditCard className="h-4 w-4" />
-            {submitting ? 'Processando Pedido...' : `Finalizar Pedido — ${formatBRL(totalCents)}`}
-          </button>
+          <div className="space-y-3">
+            <label className="flex items-start gap-2.5 border border-[#E5E5E5] bg-white p-3.5 text-xs text-[#141414] cursor-pointer hover:border-[#141414] transition-colors">
+              <input
+                type="checkbox"
+                checked={autoSendWhatsApp}
+                onChange={(e) => setAutoSendWhatsApp(e.target.checked)}
+                className="mt-0.5 accent-[#141414]"
+              />
+              <span className="font-medium leading-relaxed">{t.checkout_auto_wa_toggle}</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full flex items-center justify-center gap-2 bg-[#141414] py-4 text-xs font-bold uppercase tracking-widest text-white hover:bg-[#333333] disabled:opacity-50 transition-colors"
+            >
+              {autoSendWhatsApp ? <MessageCircle className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />}
+              {submitting
+                ? t.checkout_processing
+                : `${autoSendWhatsApp ? t.checkout_finish_and_wa_btn : t.checkout_finish_btn} — ${formatBRL(totalCents)}`}
+            </button>
+
+            <a
+              href={directWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-center gap-2 border border-[#141414] bg-white py-3.5 text-xs font-bold uppercase tracking-wider text-[#141414] hover:bg-[#141414] hover:text-white transition-colors"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span>{t.checkout_finish_whatsapp}</span>
+            </a>
+          </div>
         </div>
 
         {/* Right Summary */}
         <div className="lg:col-span-5">
           <div className="sticky top-24 border border-[#E5E5E5] bg-white p-6 space-y-4">
             <h2 className="font-display text-lg font-bold uppercase tracking-wider text-[#141414]">
-              {isDirectMode ? 'Resumo da Compra Direta' : 'Resumo do Pedido'}
+              {t.checkout_summary_title}
             </h2>
             <div className="divide-y divide-[#EFEFEF]">
               {activeCart.items.map((item, idx) => {
@@ -731,10 +897,10 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
                         )}
                         <div className="min-w-0">
                           <p className="font-semibold text-[#141414] truncate">
-                            {item.quantity}x {item.name}
+                            {item.quantity}x {tProduct(item.name)}
                           </p>
                           <p className="text-[#666666]">
-                            {item.size} · {item.color}
+                            {tVariant(item.size)} · {tVariant(item.color)}
                           </p>
                         </div>
                       </div>
@@ -842,33 +1008,33 @@ export const CheckoutView: React.FC<CheckoutViewProps> = ({
 
             <div className="space-y-2 border-t border-[#EFEFEF] pt-4 text-xs">
               <div className="flex justify-between text-[#666666]">
-                <span>Subtotal</span>
+                <span>{t.bag_subtotal}</span>
                 <span className="tabular-nums">{formatBRL(activeCart.subtotal_cents)}</span>
               </div>
               {activeCart.bundle_discount_cents > 0 && (
                 <div className="flex justify-between font-semibold text-[#141414]">
-                  <span>Promoção Combo (2 por R$ 100)</span>
+                  <span>{t.bag_combo_discount}</span>
                   <span className="tabular-nums">-{formatBRL(activeCart.bundle_discount_cents)}</span>
                 </div>
               )}
               {activeCart.coupon_discount_cents > 0 && (
                 <div className="flex justify-between text-[#141414]">
-                  <span>Cupom {activeCart.coupon?.code}</span>
+                  <span>{activeCart.coupon?.code}</span>
                   <span className="tabular-nums">-{formatBRL(activeCart.coupon_discount_cents)}</span>
                 </div>
               )}
               <div className="flex justify-between text-[#666666]">
-                <span>Frete</span>
+                <span>{t.checkout_shipping_label}</span>
                 <span className="tabular-nums">
                   {selectedQuote
                     ? selectedQuote.price_cents === 0
                       ? 'Grátis'
                       : formatBRL(selectedQuote.price_cents)
-                    : 'Informe o CEP'}
+                    : t.checkout_inform_cep}
                 </span>
               </div>
               <div className="flex justify-between border-t border-[#E5E5E5] pt-3 text-base font-bold text-[#141414]">
-                <span>Total</span>
+                <span>{t.checkout_total}</span>
                 <span className="tabular-nums">{formatBRL(totalCents)}</span>
               </div>
             </div>

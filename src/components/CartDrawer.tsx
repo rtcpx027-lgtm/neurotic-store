@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Minus, Plus, Tag, Trash2, Truck, X } from 'lucide-react';
+import { MessageCircle, Minus, Plus, Tag, Trash2, Truck, X } from 'lucide-react';
 import { apiFetch, formatBRL } from '../lib/api';
+import { useI18n } from '../i18n';
 import type { CartState, ShippingQuote } from '../types';
 
 interface CartDrawerProps {
   open: boolean;
   cart: CartState;
+  whatsappNumber?: string;
   onClose: () => void;
   onUpdateQuantity: (itemId: number, quantity: number) => Promise<void>;
   onRemoveItem: (itemId: number) => Promise<void>;
@@ -16,12 +18,14 @@ interface CartDrawerProps {
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   open,
   cart,
+  whatsappNumber = '352661339966',
   onClose,
   onUpdateQuantity,
   onRemoveItem,
   onApplyCoupon,
   onCheckout,
 }) => {
+  const { locale, t, tProduct, tVariant } = useI18n();
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [cepInput, setCepInput] = useState('');
@@ -68,24 +72,47 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const cheapestShipping = quotes.length > 0 ? Math.min(...quotes.map((q) => q.price_cents)) : 0;
   const totalEstimate = Math.max(0, cart.subtotal_cents - cart.discount_cents) + cheapestShipping;
+  const cleanWa = (whatsappNumber || '352661339966').replace(/\D/g, '') || '352661339966';
+
+  const bagWaLines = [
+    'Olá NEURÓTIC STREETWEAR! Quero finalizar meu pedido pelo WhatsApp:',
+    '',
+    ...cart.items.map((item) => {
+      const unit = item.promo_price_cents ?? item.price_cents;
+      return `• ${item.quantity}x ${item.name} (${item.size} · ${item.color}) — ${formatBRL(unit * item.quantity)}`;
+    }),
+    '',
+    `Subtotal: ${formatBRL(cart.subtotal_cents)}`,
+    cart.bundle_discount_cents > 0 ? `Desconto Combo: -${formatBRL(cart.bundle_discount_cents)}` : '',
+    cart.coupon_discount_cents > 0 && cart.coupon
+      ? `Cupom (${cart.coupon.code}): -${formatBRL(cart.coupon_discount_cents)}`
+      : '',
+    shippingCity ? `Entrega calculada: CEP ${cepInput} (${shippingCity})` : '',
+    `Total estimado: ${formatBRL(totalEstimate)}`,
+    locale !== 'pt' ? `Idioma do cliente: ${locale.toUpperCase()}` : '',
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
+
+  const bagWaUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent(bagWaLines)}`;
 
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Sacola de compras"
+      aria-label={t.bag_title}
     >
       <div className="flex h-full w-full max-w-md flex-col border-l border-[#E5E5E5] bg-white text-[#141414] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#E5E5E5] px-6 py-4">
           <h2 className="font-display text-lg font-extrabold uppercase tracking-wider text-[#141414]">
-            Sacola ({cart.total_quantity})
+            {t.bag_title} ({cart.total_quantity})
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar sacola"
+            aria-label={t.bag_title}
             className="inline-flex h-9 w-9 items-center justify-center border border-[#E5E5E5] text-[#141414] hover:bg-[#141414] hover:text-white transition-colors"
           >
             <X className="h-4 w-4" />
@@ -96,13 +123,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {cart.items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center py-12">
-              <p className="text-sm text-[#666666]">Sua sacola NEURÓTIC está vazia.</p>
+              <p className="text-sm text-[#666666]">{t.bag_empty}</p>
               <button
                 type="button"
                 onClick={onClose}
                 className="mt-4 bg-[#141414] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#333333] transition-colors"
               >
-                Continuar Comprando
+                {t.bag_continue}
               </button>
             </div>
           ) : (
@@ -124,9 +151,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <div className="flex flex-1 flex-col justify-between min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-[#141414] truncate">{item.name}</h3>
+                          <h3 className="text-sm font-semibold text-[#141414] truncate">{tProduct(item.name)}</h3>
                           <p className="mt-0.5 text-xs text-[#666666]">
-                            {item.size} · {item.color}
+                            {tVariant(item.size)} · {tVariant(item.color)}
                           </p>
                         </div>
                         <button
@@ -267,36 +294,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           <div className="border-t border-[#E5E5E5] bg-[#F5F5F5] px-6 py-5 space-y-3">
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between text-[#666666]">
-                <span>Subtotal</span>
+                <span>{t.bag_subtotal}</span>
                 <span className="tabular-nums">{formatBRL(cart.subtotal_cents)}</span>
               </div>
               {cart.bundle_discount_cents > 0 && (
                 <div className="flex justify-between font-semibold text-[#141414]">
-                  <span>Promoção Combo (2 por R$ 100)</span>
+                  <span>{t.bag_combo_discount}</span>
                   <span className="tabular-nums">-{formatBRL(cart.bundle_discount_cents)}</span>
                 </div>
               )}
               {cart.coupon_discount_cents > 0 && (
                 <div className="flex justify-between text-[#141414]">
-                  <span>Cupom ({cart.coupon?.code})</span>
+                  <span>{cart.coupon?.code}</span>
                   <span className="tabular-nums">-{formatBRL(cart.coupon_discount_cents)}</span>
                 </div>
               )}
-              {cart.free_shipping_eligible && (
-                <div className="flex justify-between font-semibold text-[#141414]">
-                  <span>Benefício de Frete</span>
-                  <span>Frete Grátis Elegível</span>
-                </div>
-              )}
               <div className="flex justify-between border-t border-[#E5E5E5] pt-2 text-sm font-bold text-[#141414]">
-                <span>Total estimado</span>
+                <span>{t.bag_total_estimate}</span>
                 <span className="tabular-nums">{formatBRL(totalEstimate)}</span>
               </div>
             </div>
 
-            <p className="text-[11px] text-[#666666]">
-              Pague no checkout com PIX, Cartão de Crédito (até 6x) ou Cartão de Débito.
-            </p>
+            <p className="text-[11px] text-[#666666]">{t.bag_pay_note}</p>
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
@@ -304,16 +323,26 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 onClick={onClose}
                 className="border border-[#141414] bg-white py-3 text-xs font-semibold uppercase tracking-wider text-[#141414] hover:bg-[#EFEFEF] transition-colors"
               >
-                Continuar
+                {t.bag_btn_continue}
               </button>
               <button
                 type="button"
                 onClick={onCheckout}
                 className="bg-[#141414] py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#333333] transition-colors"
               >
-                Finalizar Compra
+                {t.bag_btn_checkout}
               </button>
             </div>
+
+            <a
+              href={bagWaUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-center gap-2 border border-[#141414] bg-white py-3 text-xs font-bold uppercase tracking-wider text-[#141414] hover:bg-[#141414] hover:text-white transition-colors"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span>{t.bag_btn_whatsapp}</span>
+            </a>
           </div>
         )}
       </div>

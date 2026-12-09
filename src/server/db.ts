@@ -291,7 +291,7 @@ export function initDatabase(): void {
 function seedInitialData(): void {
   // Seed Store Settings
   const defaultSettings: Record<string, string> = {
-    whatsapp_number: '5511999990000',
+    whatsapp_number: '352661339966',
     whatsapp_message: 'Olá! Gostaria de falar com a equipe NEURÓTIC sobre uma peça da coleção.',
     pickup_enabled: 'true',
     pickup_address: 'Atelier NEURÓTIC — Rua Oscar Freire, 1080, Pinheiros, São Paulo - SP',
@@ -311,7 +311,10 @@ function seedInitialData(): void {
     insertSetting.run(key, val);
   }
 
-  // Migrate legacy monochrome fashion copy & old cover image on existing databases
+  // Migrate legacy default settings on existing databases
+  db.prepare(`UPDATE store_settings SET value = ?, updated_at = datetime('now') WHERE key = 'whatsapp_number' AND (value = '5511999990000' OR value = '')`).run(
+    defaultSettings.whatsapp_number
+  );
   db.prepare(`UPDATE store_settings SET value = ?, updated_at = datetime('now') WHERE key = 'hero_title' AND value LIKE '%PRETO E BRANCO%'`).run(
     defaultSettings.hero_title
   );

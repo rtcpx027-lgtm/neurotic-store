@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { apiFetch, formatBRL, getCookieConsent, saveCookieConsent } from '../lib/api';
+import { useI18n } from '../i18n';
 import { PWAInstallButton } from './AssistantAndWhatsApp';
 
 interface FooterAndLegalProps {
@@ -14,6 +15,7 @@ export const FooterAndLegal: React.FC<FooterAndLegalProps> = ({
   trackingOpen,
   onCloseTracking,
 }) => {
+  const { t } = useI18n();
   const [legalDoc, setLegalDoc] = useState<
     'historia' | 'privacidade' | 'termos' | 'trocas' | 'entrega' | 'pagamento' | 'contato' | null
   >(null);
@@ -48,7 +50,7 @@ export const FooterAndLegal: React.FC<FooterAndLegalProps> = ({
     }
   }, []);
 
-  const cleanWa = (whatsappNumber || '5511999990000').replace(/\D/g, '');
+  const cleanWa = (whatsappNumber || '352661339966').replace(/\D/g, '');
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,15 +81,13 @@ export const FooterAndLegal: React.FC<FooterAndLegalProps> = ({
               />
               <span className="font-display text-2xl font-extrabold tracking-[0.18em] text-[#141414]">NEURÓTIC</span>
             </div>
-            <p className="text-xs leading-relaxed text-[#666666]">
-              Moda de rua e streetwear autêntico. Da comunidade de Itararé/ES ao circuito europeu com peças exclusivas de alta gramatura.
-            </p>
+            <p className="text-xs leading-relaxed text-[#666666]">{t.footer_desc}</p>
             <PWAInstallButton />
           </div>
 
           <div className="space-y-2.5 text-xs">
             <h4 className="font-display text-sm font-bold uppercase tracking-wider text-[#141414]">
-              Atendimento &amp; Canais
+              {t.footer_channels}
             </h4>
             <ul className="space-y-2 text-[#666666]">
               <li>
@@ -97,7 +97,7 @@ export const FooterAndLegal: React.FC<FooterAndLegalProps> = ({
                   rel="noopener noreferrer"
                   className="hover:text-[#141414]"
                 >
-                  WhatsApp Oficial
+                  WhatsApp (+352 661 339 966)
                 </a>
               </li>
               <li>
@@ -125,7 +125,7 @@ export const FooterAndLegal: React.FC<FooterAndLegalProps> = ({
 
           <div className="space-y-2.5 text-xs">
             <h4 className="font-display text-sm font-bold uppercase tracking-wider text-[#141414]">
-              Políticas &amp; LGPD
+              {t.footer_policies}
             </h4>
             <ul className="space-y-2 text-[#666666]">
               <li>
@@ -150,29 +150,27 @@ export const FooterAndLegal: React.FC<FooterAndLegalProps> = ({
               </li>
               <li>
                 <button type="button" onClick={() => setShowConsentBanner(true)} className="hover:text-[#141414]">
-                  Preferências de Cookies
+                  Cookies
                 </button>
               </li>
             </ul>
           </div>
 
           <div className="space-y-2.5 text-xs">
-            <h4 className="font-display text-sm font-bold uppercase tracking-wider text-[#141414]">Pagamento Seguro</h4>
-            <p className="text-[#666666] leading-relaxed">
-              PIX com QR Code instantâneo, Cartão de Crédito em até 6x sem juros e Cartão de Débito processados via ambiente certificado.
-            </p>
+            <h4 className="font-display text-sm font-bold uppercase tracking-wider text-[#141414]">{t.footer_payment}</h4>
+            <p className="text-[#666666] leading-relaxed">{t.footer_payment_desc}</p>
             <button
               type="button"
               onClick={() => setLegalDoc('pagamento')}
               className="text-[#141414] underline hover:text-[#141414]"
             >
-              Ver Formas de Pagamento
+              {t.footer_payment}
             </button>
           </div>
         </div>
 
         <div className="mx-auto mt-12 flex max-w-[1440px] flex-col sm:flex-row items-center justify-between gap-4 border-t border-[#EFEFEF] pt-6 text-xs text-[#888888]">
-          <span>© {new Date().getFullYear()} NEURÓTIC STREETWEAR. Todos os direitos reservados.</span>
+          <span>© {new Date().getFullYear()} {t.footer_rights}</span>
           <span>Itararé, ES · Brasil ↔ Europa (Portugal · Luxemburgo · Alemanha)</span>
         </div>
       </footer>

@@ -982,7 +982,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ user, onBack, onStoreCha
                     WhatsApp, Banners &amp; Fidelidade
                   </h2>
                   <div>
-                    <label className="block text-zinc-400 mb-1">Número WhatsApp (somente dígitos, com DDI 55)</label>
+                    <label className="block text-zinc-400 mb-1">Número WhatsApp (somente dígitos com DDI, ex: 352661339966)</label>
                     <input
                       value={settingsForm.whatsapp_number || ''}
                       onChange={(e) => setSettingsForm((s) => ({ ...s, whatsapp_number: e.target.value }))}
