@@ -1,0 +1,6 @@
+{
+  "name": "NEURÓTIC — Streetwear Contemporâneo",
+  "description": "Loja oficial NEURÓTIC. Moda de rua e streetwear contemporâneo, drops exclusivos, pagamento via PIX, cartão de crédito e débito, programa de fidelidade e assistente inteligente.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
